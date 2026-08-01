@@ -3,6 +3,7 @@
 #import "PlaySettingsViewController.h"
 #import "ScriptEditorViewController.h"
 #import "ScriptLogViewController.h"
+#import "TLinkTheme.h"
 #import "TLinkSocketClient.h"
 #import "../../shared/TLinkLicenseVerifier.h"
 #include <math.h>
@@ -188,16 +189,16 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)buildActionHeader
 {
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
-    _actionHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 92.0)];
+    _actionHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 96.0)];
     _actionHeaderView.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
     UIView *surface = [[UIView alloc] initWithFrame:CGRectZero];
     surface.translatesAutoresizingMaskIntoConstraints = NO;
     surface.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    surface.layer.cornerRadius = 8.0;
+    surface.layer.cornerRadius = 18.0;
     surface.layer.shadowColor = [UIColor blackColor].CGColor;
-    surface.layer.shadowOpacity = 0.05;
-    surface.layer.shadowRadius = 8.0;
+    surface.layer.shadowOpacity = 0.06;
+    surface.layer.shadowRadius = 10.0;
     surface.layer.shadowOffset = CGSizeMake(0, 3.0);
     [_actionHeaderView addSubview:surface];
 
@@ -236,21 +237,26 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)buildStatusFooter
 {
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
-    _statusFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 132.0)];
+    _statusFooterView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 136.0)];
     _statusFooterView.autoresizingMask = UIViewAutoresizingFlexibleWidth;
 
     UIView *surface = [[UIView alloc] initWithFrame:CGRectZero];
     surface.translatesAutoresizingMaskIntoConstraints = NO;
     surface.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
-    surface.layer.cornerRadius = 8.0;
+    surface.layer.cornerRadius = 18.0;
+    surface.layer.shadowColor = [UIColor blackColor].CGColor;
+    surface.layer.shadowOpacity = 0.06;
+    surface.layer.shadowRadius = 10.0;
+    surface.layer.shadowOffset = CGSizeMake(0, 3.0);
     [_statusFooterView addSubview:surface];
 
     UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"sparkles"]];
     icon.translatesAutoresizingMaskIntoConstraints = NO;
     icon.contentMode = UIViewContentModeCenter;
-    icon.tintColor = [UIColor systemBlueColor];
-    icon.backgroundColor = [[UIColor systemBlueColor] colorWithAlphaComponent:0.08];
-    icon.layer.cornerRadius = 8.0;
+    icon.tintColor = [UIColor systemGreenColor];
+    icon.backgroundColor = [[UIColor systemGreenColor] colorWithAlphaComponent:0.14];
+    icon.layer.cornerRadius = 12.0;
+    icon.tag = 9101;
     [surface addSubview:icon];
 
     _statusTitleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
@@ -363,12 +369,24 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     BOOL starting = [firstLine hasPrefix:@"Starting"];
     BOOL running = [firstLine hasPrefix:@"Running"];
     BOOL failed = [firstLine hasPrefix:@"Failed"];
+    BOOL stopped = [firstLine hasPrefix:@"Script stopped"] || [firstLine hasPrefix:@"Stopping"];
     _statusTitleLabel.text = firstLine.length > 0 ? firstLine : @"Script Status";
     _statusLabel.text = detail.length > 0 ? detail : (running ? @"Script runtime is active" : value);
-    _statusProgressView.progressTintColor = failed ? [UIColor systemRedColor] : [UIColor systemBlueColor];
+    UIColor *tone = failed ? [UIColor systemRedColor]
+        : (running || starting ? [UIColor systemGreenColor]
+           : (stopped ? [UIColor systemOrangeColor] : [UIColor systemBlueColor]));
+    _statusProgressView.progressTintColor = tone;
+    UIImageView *icon = [_statusFooterView viewWithTag:9101];
+    if ([icon isKindOfClass:[UIImageView class]]) {
+        NSString *symbol = failed ? @"xmark.circle.fill" : (running ? @"play.fill" : (starting ? @"hourglass" : @"sparkles"));
+        icon.image = [UIImage systemImageNamed:symbol];
+        icon.tintColor = tone;
+        icon.backgroundColor = [tone colorWithAlphaComponent:0.14];
+    }
     float progress = failed ? 1.0f : (running ? 0.42f : (starting ? 0.16f : 0.28f));
     [_statusProgressView setProgress:progress animated:YES];
     self.tableView.tableFooterView = _statusFooterView;
+    [self.tableView reloadData];
 }
 
 - (BOOL)ensureScriptsPathWritableWithError:(NSString **)error
@@ -1121,14 +1139,22 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     } else {
         cell.detailTextLabel.text = entry.path.lastPathComponent;
     }
+    UIColor *iconTint = [UIColor systemBlueColor];
     if (entry.scriptBundle) {
-        cell.imageView.image = [UIImage systemImageNamed:@"doc.text"];
+        cell.imageView.image = [UIImage systemImageNamed:@"doc.text.fill"];
+        iconTint = [UIColor systemIndigoColor];
+        if ([_statusTitleLabel.text containsString:entry.name ?: @""]) {
+            cell.detailTextLabel.text = [NSString stringWithFormat:@"%@ · Running", cell.detailTextLabel.text ?: @"Script Bundle"];
+        }
     } else if (entry.directory) {
-        cell.imageView.image = [UIImage systemImageNamed:@"folder"];
+        cell.imageView.image = [UIImage systemImageNamed:@"folder.fill"];
+        iconTint = [UIColor systemOrangeColor];
     } else if ([self isImageFilePath:entry.path]) {
         cell.imageView.image = [UIImage systemImageNamed:@"photo"];
+        iconTint = [UIColor systemTealColor];
     } else {
-        cell.imageView.image = [UIImage systemImageNamed:@"doc.text"];
+        cell.imageView.image = [UIImage systemImageNamed:@"curlybraces"];
+        iconTint = [UIColor systemBlueColor];
     }
     cell.backgroundColor = [UIColor secondarySystemGroupedBackgroundColor];
     cell.textLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
@@ -1138,9 +1164,9 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     cell.detailTextLabel.adjustsFontForContentSizeCategory = YES;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
     cell.detailTextLabel.numberOfLines = 1;
-    cell.imageView.tintColor = [UIColor systemBlueColor];
-    cell.imageView.backgroundColor = [[UIColor systemBlueColor] colorWithAlphaComponent:0.08];
-    cell.imageView.layer.cornerRadius = 8.0;
+    cell.imageView.tintColor = iconTint;
+    cell.imageView.backgroundColor = [iconTint colorWithAlphaComponent:0.14];
+    cell.imageView.layer.cornerRadius = 11.0;
     cell.imageView.clipsToBounds = YES;
     cell.imageView.preferredSymbolConfiguration =
         [UIImageSymbolConfiguration configurationWithPointSize:21.0 weight:UIImageSymbolWeightRegular];

@@ -34,7 +34,7 @@ static NSString *const kTLinkAppearanceDefaultsKey = @"TLinkAppearanceStyle";
 
 #pragma mark - Metrics
 
-+ (CGFloat)cardCornerRadius { return 14.0; }
++ (CGFloat)cardCornerRadius { return 18.0; }
 + (CGFloat)controlCornerRadius { return 10.0; }
 + (CGFloat)cardPadding { return 16.0; }
 
