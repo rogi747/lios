@@ -246,7 +246,7 @@ jobs:
           grep -q 'TLinkVisualFeedbackNeedsPoll' stream-app/app/AppDelegate.mm
           grep -q 'applicationDidEnterBackground' stream-app/app/AppDelegate.mm
           grep -q 'tabs.selectedIndex = 0' stream-app/app/AppDelegate.mm
-          grep -Fq 'tabs.viewControllers = @[scriptsNav, settingsNav]' stream-app/app/AppDelegate.mm
+          grep -Fq 'tabs.viewControllers = @[dashboardNav, scriptsNav, settingsNav]' stream-app/app/AppDelegate.mm
           if grep -Eq '(^|[[:space:]])ViewController\.mm([[:space:]]|$)' stream-app/app/Makefile; then
             echo "Legacy service tab controller must not be compiled."
             exit 1
@@ -306,8 +306,8 @@ jobs:
             node --check "$script"
           done
           grep -q 'QuartzCore' stream-app/app/Makefile
-          grep -q 'Ensure Service' stream-app/app/ViewController.mm
-          grep -q 'Restart streamd' stream-app/app/ViewController.mm
+          grep -q 'Ensure service' stream-app/app/DashboardViewController.mm
+          grep -q 'Restart streamd' stream-app/app/DashboardViewController.mm
           grep -q 'ensureService' stream-app/app/StreamSupervisor.h
           grep -q 'ensureServiceLockedWithReplace' stream-app/app/StreamSupervisor.mm
           grep -q 'kSCRequiredStreamdServiceMarker' stream-app/app/StreamSupervisor.mm
