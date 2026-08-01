@@ -97,16 +97,17 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     self.navigationItem.hidesSearchBarWhenScrolling = YES;
     self.definesPresentationContext = YES;
 
-    UIBarButtonItem *refresh = [self navigationButtonWithSystemImage:@"arrow.clockwise"
-                                                           tintColor:[UIColor systemBlueColor]
-                                                     backgroundColor:[UIColor secondarySystemBackgroundColor]
-                                                              action:@selector(reloadScripts)
-                                                  accessibilityLabel:@"Refresh Scripts"];
-    _addButtonItem = [self navigationButtonWithSystemImage:@"plus"
-                                                 tintColor:[UIColor whiteColor]
-                                           backgroundColor:[UIColor systemBlueColor]
-                                                    action:@selector(showAddMenu)
-                                        accessibilityLabel:@"Add Script or Folder"];
+    UIBarButtonItem *refresh = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"arrow.clockwise"]
+                                                                style:UIBarButtonItemStylePlain
+                                                               target:self
+                                                               action:@selector(reloadScripts)];
+    refresh.tintColor = [UIColor systemBlueColor];
+    refresh.accessibilityLabel = @"Refresh Scripts";
+    _addButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
+                                                                   target:self
+                                                                   action:@selector(showAddMenu)];
+    _addButtonItem.tintColor = [UIColor systemBlueColor];
+    _addButtonItem.accessibilityLabel = @"Add Script or Folder";
     self.navigationItem.rightBarButtonItems = @[refresh, _addButtonItem];
 
     _emptyLabel = [[UILabel alloc] initWithFrame:CGRectZero];
