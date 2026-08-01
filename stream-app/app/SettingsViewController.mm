@@ -3,6 +3,7 @@
 #import "LicenseLifecycleCoordinator.h"
 #import "LicenseViewController.h"
 #import "TLinkSocketClient.h"
+#import "TLinkTheme.h"
 #import "../../TLinkauto/TLinkauto/Settings/TLinkVPNSettingsViewController.h"
 #import <Photos/Photos.h>
 #import <UserNotifications/UserNotifications.h>
@@ -48,7 +49,7 @@ static NSString *const kTLinkRemoteBridgeDiagnosticsPath = @"/var/mobile/Library
         ];
     } else {
         _sections = @[
-            @[@"License", @"Remote Bridge", @"Managed VPN", @"Restart streamd", @"Respring Device", @"DEBUG"],
+            @[@"Appearance", @"License", @"Remote Bridge", @"Managed VPN", @"Restart streamd", @"Respring Device", @"DEBUG"],
             runtimeSettings,
         ];
     }
@@ -419,6 +420,47 @@ static NSString *const kTLinkRemoteBridgeDiagnosticsPath = @"/var/mobile/Library
     }];
 }
 
+- (void)applyAppearanceStyle:(TLinkAppearanceStyle)style
+{
+    [TLinkTheme setCurrentAppearanceStyle:style];
+    UIWindow *window = self.view.window;
+    if (!window) {
+        for (UIWindow *candidate in [UIApplication sharedApplication].windows) {
+            if (candidate.isKeyWindow) { window = candidate; break; }
+        }
+    }
+    [TLinkTheme applyCurrentAppearanceStyleToWindow:window];
+    [self.tableView reloadData];
+    self->_resultView.text = [NSString stringWithFormat:@"Appearance set to %@", [TLinkTheme displayNameForAppearanceStyle:style]];
+}
+
+- (void)presentAppearancePicker
+{
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"Appearance"
+                                                                 message:@"Choose how StreamControl looks."
+                                                          preferredStyle:UIAlertControllerStyleActionSheet];
+    TLinkAppearanceStyle current = [TLinkTheme currentAppearanceStyle];
+    NSArray<NSNumber *> *styles = @[@(TLinkAppearanceStyleSystem), @(TLinkAppearanceStyleLight), @(TLinkAppearanceStyleDark)];
+    for (NSNumber *styleNumber in styles) {
+        TLinkAppearanceStyle style = (TLinkAppearanceStyle)styleNumber.integerValue;
+        NSString *name = [TLinkTheme displayNameForAppearanceStyle:style];
+        NSString *label = style == current ? [NSString stringWithFormat:@"%@ \u2713", name] : name;
+        [sheet addAction:[UIAlertAction actionWithTitle:label
+                                                  style:UIAlertActionStyleDefault
+                                                handler:^(__unused UIAlertAction *action) {
+            [self applyAppearanceStyle:style];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    UIPopoverPresentationController *popover = sheet.popoverPresentationController;
+    if (popover) {
+        popover.sourceView = self.tableView;
+        popover.sourceRect = CGRectMake(CGRectGetMidX(self.tableView.bounds), CGRectGetMidY(self.tableView.bounds), 1.0, 1.0);
+        popover.permittedArrowDirections = 0;
+    }
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView
 {
     return (NSInteger)_sections.count;
@@ -453,7 +495,11 @@ static NSString *const kTLinkRemoteBridgeDiagnosticsPath = @"/var/mobile/Library
     cell.accessoryView = nil;
     if (indexPath.section == 0) {
         if (!_debugMode) {
-            if ([title isEqualToString:@"License"]) {
+            if ([title isEqualToString:@"Appearance"]) {
+                cell.detailTextLabel.text = [TLinkTheme displayNameForAppearanceStyle:[TLinkTheme currentAppearanceStyle]];
+                cell.imageView.image = [UIImage systemImageNamed:@"circle.lefthalf.filled"];
+                cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+            } else if ([title isEqualToString:@"License"]) {
                 NSDictionary *status = [[SCLicenseManager sharedManager] localStatus];
                 cell.detailTextLabel.text = status[@"state"] ?: @"unknown";
                 cell.imageView.image = [UIImage systemImageNamed:@"key.fill"];
@@ -516,7 +562,9 @@ static NSString *const kTLinkRemoteBridgeDiagnosticsPath = @"/var/mobile/Library
 
     NSString *title = _sections[(NSUInteger)indexPath.section][(NSUInteger)indexPath.row];
     if (!_debugMode) {
-        if ([title isEqualToString:@"License"]) {
+        if ([title isEqualToString:@"Appearance"]) {
+            [self presentAppearancePicker];
+        } else if ([title isEqualToString:@"License"]) {
             SCLicenseViewController *license = [[SCLicenseViewController alloc] initWithStyle:UITableViewStyleInsetGrouped];
             [self.navigationController pushViewController:license animated:YES];
         } else if ([title isEqualToString:@"Remote Bridge"]) {

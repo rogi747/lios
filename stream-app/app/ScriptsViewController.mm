@@ -41,8 +41,13 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
 @end
 
+@interface SCScriptsViewController () <UISearchResultsUpdating>
+@end
+
 @implementation SCScriptsViewController {
     NSMutableArray<SCScriptEntry *> *_entries;
+    NSMutableArray<SCScriptEntry *> *_filteredEntries;
+    UISearchController *_searchController;
     UILabel *_emptyLabel;
     UILabel *_statusLabel;
     UILabel *_statusTitleLabel;
@@ -80,8 +85,16 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     self.tableView.separatorInset = UIEdgeInsetsMake(0, 72.0, 0, 16.0);
     self.tableView.sectionHeaderHeight = 10.0;
     self.tableView.sectionFooterHeight = 10.0;
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
-    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAutomatic;
+    self.navigationController.navigationBar.prefersLargeTitles = YES;
+
+    _searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
+    _searchController.obscuresBackgroundDuringPresentation = NO;
+    _searchController.searchResultsUpdater = self;
+    _searchController.searchBar.placeholder = @"Search scripts";
+    self.navigationItem.searchController = _searchController;
+    self.navigationItem.hidesSearchBarWhenScrolling = YES;
+    self.definesPresentationContext = YES;
 
     UIBarButtonItem *refresh = [self navigationButtonWithSystemImage:@"arrow.clockwise"
                                                            tintColor:[UIColor systemBlueColor]
@@ -901,6 +914,42 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     [self.navigationController pushViewController:logs animated:YES];
 }
 
+- (BOOL)isSearching
+{
+    return _searchController.isActive && _searchController.searchBar.text.length > 0;
+}
+
+- (NSArray<SCScriptEntry *> *)visibleEntries
+{
+    return [self isSearching] ? (_filteredEntries ?: @[]) : _entries;
+}
+
+- (void)applySearchFilter
+{
+    if ([self isSearching]) {
+        NSString *query = _searchController.searchBar.text;
+        NSMutableArray<SCScriptEntry *> *filtered = [NSMutableArray array];
+        for (SCScriptEntry *entry in _entries) {
+            NSString *name = entry.name ?: entry.path.lastPathComponent;
+            if ([name rangeOfString:query options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                [filtered addObject:entry];
+            }
+        }
+        _filteredEntries = filtered;
+    } else {
+        _filteredEntries = nil;
+    }
+    _emptyLabel.text = [self isSearching] ? @"No matching scripts" : @"No scripts found";
+    _emptyLabel.hidden = [self visibleEntries].count > 0;
+    [self.tableView reloadData];
+}
+
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController
+{
+    (void)searchController;
+    [self applySearchFilter];
+}
+
 - (void)reloadScripts
 {
     [_entries removeAllObjects];
@@ -936,18 +985,17 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
         [_entries addObject:entry];
     }
 
-    _emptyLabel.hidden = _entries.count > 0;
-    [self.tableView reloadData];
+    [self applySearchFilter];
 }
 
 - (void)refreshEmptyState
 {
-    _emptyLabel.hidden = _entries.count > 0;
+    _emptyLabel.hidden = [self visibleEntries].count > 0;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
 {
-    return _entries.count;
+    return [self visibleEntries].count;
 }
 
 - (UIButton *)playButtonForRow:(NSInteger)row
@@ -1023,8 +1071,8 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)folderActionsButtonTapped:(UIButton *)button
 {
     NSInteger row = button.tag;
-    if (row < 0 || (NSUInteger)row >= _entries.count) return;
-    SCScriptEntry *entry = _entries[(NSUInteger)row];
+    if (row < 0 || (NSUInteger)row >= [self visibleEntries].count) return;
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)row];
     if (!entry.directory || entry.scriptBundle) return;
 
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:entry.name ?: @"Folder"
@@ -1066,7 +1114,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
 
-    SCScriptEntry *entry = _entries[(NSUInteger)indexPath.row];
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)indexPath.row];
     cell.textLabel.text = entry.name;
     if (entry.directory) {
         cell.detailTextLabel.text = entry.scriptBundle ? @"Script Bundle" : @"Folder";
@@ -1108,7 +1156,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath
 {
     (void)tableView;
-    return indexPath.row >= 0 && (NSUInteger)indexPath.row < _entries.count;
+    return indexPath.row >= 0 && (NSUInteger)indexPath.row < [self visibleEntries].count;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)indexPath
@@ -1120,12 +1168,12 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
 - (void)confirmDeleteEntryAtIndexPath:(NSIndexPath *)indexPath completion:(void (^)(BOOL finished))completion
 {
-    if (indexPath.row < 0 || (NSUInteger)indexPath.row >= _entries.count) {
+    if (indexPath.row < 0 || (NSUInteger)indexPath.row >= [self visibleEntries].count) {
         if (completion) completion(NO);
         return;
     }
 
-    SCScriptEntry *entry = _entries[(NSUInteger)indexPath.row];
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)indexPath.row];
     NSString *kind = entry.scriptBundle ? @"script bundle" : (entry.directory ? @"folder" : @"file");
     NSString *message = [NSString stringWithFormat:@"Delete %@ \"%@\"?", kind, entry.name ?: entry.path.lastPathComponent];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Delete"
@@ -1148,15 +1196,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
             return;
         }
 
-        NSUInteger idx = [self->_entries indexOfObjectIdenticalTo:entry];
-        if (idx != NSNotFound) {
-            [self->_entries removeObjectAtIndex:idx];
-            NSIndexPath *deletedPath = [NSIndexPath indexPathForRow:(NSInteger)idx inSection:0];
-            [self.tableView deleteRowsAtIndexPaths:@[deletedPath] withRowAnimation:UITableViewRowAnimationAutomatic];
-        } else {
-            [self reloadScripts];
-        }
-        [self refreshEmptyState];
+        [self reloadScripts];
         if (completion) completion(YES);
     }]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -1233,7 +1273,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
                                                                              handler:^(__unused UIContextualAction *action, __unused UIView *sourceView, void (^completionHandler)(BOOL)) {
         [self confirmDeleteEntryAtIndexPath:indexPath completion:completionHandler];
     }];
-    SCScriptEntry *entry = _entries[(NSUInteger)indexPath.row];
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)indexPath.row];
     NSMutableArray<UIContextualAction *> *actions = [NSMutableArray arrayWithObject:deleteAction];
     UIContextualAction *renameAction = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
                                                                                title:@"Rename"
@@ -1269,7 +1309,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    SCScriptEntry *entry = _entries[(NSUInteger)indexPath.row];
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)indexPath.row];
     if (entry.directory) {
         SCScriptsViewController *child = [[SCScriptsViewController alloc] initWithScriptsPath:entry.path];
         child.title = entry.name;
@@ -1281,7 +1321,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 
 - (void)tableView:(UITableView *)tableView accessoryButtonTappedForRowWithIndexPath:(NSIndexPath *)indexPath
 {
-    SCScriptEntry *entry = _entries[(NSUInteger)indexPath.row];
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)indexPath.row];
     if (entry.scriptBundle || [self isPlayableFileEntry:entry]) {
         [self playScript:entry];
     }
@@ -1290,8 +1330,8 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)playButtonTapped:(UIButton *)button
 {
     NSInteger row = button.tag;
-    if (row < 0 || (NSUInteger)row >= _entries.count) return;
-    SCScriptEntry *entry = _entries[(NSUInteger)row];
+    if (row < 0 || (NSUInteger)row >= [self visibleEntries].count) return;
+    SCScriptEntry *entry = [self visibleEntries][(NSUInteger)row];
     if (entry.scriptBundle || [self isPlayableFileEntry:entry]) {
         [self playScript:entry];
     }
@@ -1300,8 +1340,8 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)settingsButtonTapped:(UIButton *)button
 {
     NSInteger row = button.tag;
-    if (row < 0 || (NSUInteger)row >= _entries.count) return;
-    [self showPlaySettingsForEntry:_entries[(NSUInteger)row]];
+    if (row < 0 || (NSUInteger)row >= [self visibleEntries].count) return;
+    [self showPlaySettingsForEntry:[self visibleEntries][(NSUInteger)row]];
 }
 
 - (void)showPlaySettingsForEntry:(SCScriptEntry *)entry
