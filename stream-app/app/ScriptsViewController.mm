@@ -56,7 +56,7 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     UIView *_actionHeaderView;
     UIView *_statusFooterView;
     UIButton *_editActionButton;
-    UIBarButtonItem *_addButtonItem;
+    UIButton *_addHeaderButton;
     NSString *_scriptsPath;
     BOOL _attemptedCompatibilitySeed;
 }
@@ -86,8 +86,9 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     self.tableView.separatorInset = UIEdgeInsetsMake(0, 72.0, 0, 16.0);
     self.tableView.sectionHeaderHeight = 10.0;
     self.tableView.sectionFooterHeight = 10.0;
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAutomatic;
-    self.navigationController.navigationBar.prefersLargeTitles = YES;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationController.navigationBar.prefersLargeTitles = NO;
+    self.navigationItem.titleView = [[UIView alloc] initWithFrame:CGRectZero];
 
     _searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
     _searchController.obscuresBackgroundDuringPresentation = NO;
@@ -96,19 +97,6 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     self.navigationItem.searchController = _searchController;
     self.navigationItem.hidesSearchBarWhenScrolling = YES;
     self.definesPresentationContext = YES;
-
-    UIBarButtonItem *refresh = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"arrow.clockwise"]
-                                                                style:UIBarButtonItemStylePlain
-                                                               target:self
-                                                               action:@selector(reloadScripts)];
-    refresh.tintColor = [UIColor systemBlueColor];
-    refresh.accessibilityLabel = @"Refresh Scripts";
-    _addButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
-                                                                   target:self
-                                                                   action:@selector(showAddMenu)];
-    _addButtonItem.tintColor = [UIColor systemBlueColor];
-    _addButtonItem.accessibilityLabel = @"Add Script or Folder";
-    self.navigationItem.rightBarButtonItems = @[refresh, _addButtonItem];
 
     _emptyLabel = [[UILabel alloc] initWithFrame:CGRectZero];
     _emptyLabel.text = @"No scripts found";
@@ -190,8 +178,35 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
 - (void)buildActionHeader
 {
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
-    _actionHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 96.0)];
+    _actionHeaderView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 158.0)];
     _actionHeaderView.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+
+    UILabel *titleLabel = [[UILabel alloc] initWithFrame:CGRectZero];
+    titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+    titleLabel.text = self.title.length > 0 ? self.title : @"Scripts";
+    titleLabel.font = [UIFont systemFontOfSize:32.0 weight:UIFontWeightBold];
+    titleLabel.textColor = [UIColor labelColor];
+    titleLabel.adjustsFontSizeToFitWidth = YES;
+    titleLabel.minimumScaleFactor = 0.6;
+    titleLabel.numberOfLines = 1;
+    [_actionHeaderView addSubview:titleLabel];
+
+    UIButton *refreshButton = [self headerButtonWithSystemImage:@"arrow.clockwise"
+                                                      tintColor:[UIColor systemBlueColor]
+                                                backgroundColor:[UIColor secondarySystemBackgroundColor]
+                                                         action:@selector(reloadScripts)
+                                             accessibilityLabel:@"Refresh Scripts"];
+    _addHeaderButton = [self headerButtonWithSystemImage:@"plus"
+                                               tintColor:[UIColor whiteColor]
+                                         backgroundColor:[UIColor systemBlueColor]
+                                                  action:@selector(showAddMenu)
+                                       accessibilityLabel:@"Add Script or Folder"];
+    UIStackView *buttonRow = [[UIStackView alloc] initWithArrangedSubviews:@[refreshButton, _addHeaderButton]];
+    buttonRow.translatesAutoresizingMaskIntoConstraints = NO;
+    buttonRow.axis = UILayoutConstraintAxisHorizontal;
+    buttonRow.spacing = 10.0;
+    buttonRow.alignment = UIStackViewAlignmentCenter;
+    [_actionHeaderView addSubview:buttonRow];
 
     UIView *surface = [[UIView alloc] initWithFrame:CGRectZero];
     surface.translatesAutoresizingMaskIntoConstraints = NO;
@@ -223,7 +238,12 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     [surface addSubview:stack];
 
     [NSLayoutConstraint activateConstraints:@[
-        [surface.topAnchor constraintEqualToAnchor:_actionHeaderView.topAnchor constant:8.0],
+        [titleLabel.topAnchor constraintEqualToAnchor:_actionHeaderView.topAnchor constant:6.0],
+        [titleLabel.leadingAnchor constraintEqualToAnchor:_actionHeaderView.leadingAnchor constant:20.0],
+        [buttonRow.centerYAnchor constraintEqualToAnchor:titleLabel.centerYAnchor],
+        [buttonRow.trailingAnchor constraintEqualToAnchor:_actionHeaderView.trailingAnchor constant:-16.0],
+        [buttonRow.leadingAnchor constraintGreaterThanOrEqualToAnchor:titleLabel.trailingAnchor constant:12.0],
+        [surface.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:12.0],
         [surface.leadingAnchor constraintEqualToAnchor:_actionHeaderView.leadingAnchor constant:16.0],
         [surface.trailingAnchor constraintEqualToAnchor:_actionHeaderView.trailingAnchor constant:-16.0],
         [surface.bottomAnchor constraintEqualToAnchor:_actionHeaderView.bottomAnchor constant:-8.0],
@@ -233,6 +253,32 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
         [stack.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor],
     ]];
     self.tableView.tableHeaderView = _actionHeaderView;
+}
+
+- (UIButton *)headerButtonWithSystemImage:(NSString *)imageName
+                                tintColor:(UIColor *)tintColor
+                          backgroundColor:(UIColor *)backgroundColor
+                                   action:(SEL)action
+                       accessibilityLabel:(NSString *)accessibilityLabel
+{
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    button.backgroundColor = backgroundColor;
+    button.tintColor = tintColor;
+    button.layer.cornerRadius = 10.0;
+    button.layer.shadowColor = [UIColor blackColor].CGColor;
+    button.layer.shadowOpacity = 0.08;
+    button.layer.shadowRadius = 5.0;
+    button.layer.shadowOffset = CGSizeMake(0, 2.0);
+    UIImageSymbolConfiguration *configuration =
+        [UIImageSymbolConfiguration configurationWithPointSize:18.0 weight:UIImageSymbolWeightMedium];
+    [button setImage:[[UIImage systemImageNamed:imageName] imageByApplyingSymbolConfiguration:configuration]
+            forState:UIControlStateNormal];
+    button.accessibilityLabel = accessibilityLabel;
+    [button.widthAnchor constraintEqualToConstant:40.0].active = YES;
+    [button.heightAnchor constraintEqualToConstant:40.0].active = YES;
+    [button addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return button;
 }
 
 - (void)buildStatusFooter
@@ -731,7 +777,8 @@ static NSString *const kTLinkScriptsPath = @"/var/mobile/Library/TLinkauto/scrip
     [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
     UIPopoverPresentationController *popover = sheet.popoverPresentationController;
     if (popover) {
-        popover.barButtonItem = self.navigationItem.rightBarButtonItems.lastObject;
+        popover.sourceView = _addHeaderButton;
+        popover.sourceRect = _addHeaderButton.bounds;
     }
     [self presentViewController:sheet animated:YES completion:nil];
 }
